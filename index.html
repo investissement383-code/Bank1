@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexaBank - Afrique & Europe</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen">
+
+  <!-- ÉCRAN D'AUTHENTIFICATION -->
+  <div id="auth-section" class="flex items-center justify-center min-h-screen p-4">
+    <div class="bg-slate-800 p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-700">
+      <h1 class="text-3xl font-bold text-emerald-400 mb-2 text-center">NexaBank</h1>
+      <p class="text-slate-400 text-sm text-center mb-6">Comptes & retraits Afrique (MoMo) et Europe (Banque)</p>
+
+      <div id="auth-error" class="hidden bg-red-500/20 border border-red-500 text-red-300 text-sm p-3 rounded-lg mb-4"></div>
+
+      <form id="auth-form" class="space-y-4">
+        <div id="register-fields" class="hidden space-y-4">
+          <div>
+            <label class="block text-sm text-slate-300 mb-1">Nom complet</label>
+            <input type="text" id="fullname" class="w-full p-3 rounded-lg bg-slate-700 border border-slate-600 focus:outline-none focus:border-emerald-400" placeholder="Ex: Jean Dupont">
+          </div>
+          <div>
+            <label class="block text-sm text-slate-300 mb-1">Pays (Afrique ou Europe)</label>
+            <select id="country" class="w-full p-3 rounded-lg bg-slate-700 border border-slate-600 focus:outline-none focus:border-emerald-400">
+              <option value="">-- Sélectionner un pays --</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Adresse e-mail</label>
+          <input type="email" id="email" required class="w-full p-3 rounded-lg bg-slate-700 border border-slate-600 focus:outline-none focus:border-emerald-400" placeholder="client@exemple.com">
+        </div>
+
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Mot de passe</label>
+          <input type="password" id="password" required class="w-full p-3 rounded-lg bg-slate-700 border border-slate-600 focus:outline-none focus:border-emerald-400" placeholder="••••••••">
+        </div>
+
+        <button type="submit" id="auth-submit-btn" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-3 rounded-lg transition">
+          Se connecter
+        </button>
+      </form>
+
+      <p class="text-center text-sm text-slate-400 mt-6">
+        <span id="auth-toggle-text">Pas encore de compte ?</span>
+        <button id="auth-toggle-btn" class="text-emerald-400 font-semibold hover:underline ml-1">Ouvrir un compte</button>
+      </p>
+    </div>
+  </div>
+
+  <!-- TABLEAU DE BORD CLIENT -->
+  <div id="dashboard-section" class="hidden max-w-5xl mx-auto p-4 md:p-8">
+    <header class="flex flex-wrap justify-between items-center gap-4 mb-8 pb-4 border-b border-slate-800">
+      <div>
+        <h1 class="text-2xl font-bold text-emerald-400">NexaBank</h1>
+        <p class="text-sm text-slate-400">
+          Bienvenue, <span id="user-name" class="text-white font-medium"></span>
+          • <span id="user-country-badge" class="text-emerald-300 font-medium"></span>
+        </p>
+      </div>
+      <button id="logout-btn" class="bg-slate-800 hover:bg-slate-700 text-sm px-4 py-2 rounded-lg border border-slate-700">
+        Déconnexion
+      </button>
+    </header>
+
+    <!-- Solde + Retrait / Virement selon le pays -->
+    <div class="grid md:grid-cols-2 gap-6 mb-8">
+      <div class="bg-gradient-to-br from-emerald-600 to-teal-800 p-6 rounded-2xl shadow-lg flex flex-col justify-between">
+        <div>
+          <p class="text-emerald-100 text-sm uppercase tracking-wider">Solde disponible</p>
+          <h2 class="text-4xl font-extrabold text-white mt-2">
+            <span id="user-balance">0</span> <span id="user-currency">FCFA</span>
+          </h2>
+        </div>
+        <div class="mt-6 pt-4 border-t border-emerald-500/30 flex justify-between text-xs text-emerald-100">
+          <span>N° Compte : <strong id="user-account-num">---</strong></span>
+          <span>Zone : <strong id="user-region">---</strong></span>
+        </div>
+      </div>
+
+      <!-- FORMULAIRE DYNAMIQUE : MOMO (AFRIQUE) OU BANQUE (EUROPE) -->
+      <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700">
+        <h3 id="payout-title" class="text-lg font-semibold mb-1">Retrait / Virement</h3>
+        <p id="payout-subtitle" class="text-xs text-slate-400 mb-4"></p>
+
+        <form id="payout-form" class="space-y-3">
+          <!-- Champs Afrique (MoMo) -->
+          <div id="momo-fields" class="hidden space-y-3">
+            <select id="momo-operator" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
+              <option value="MTN MoMo">MTN MoMo</option>
+              <option value="Orange Money">Orange Money</option>
+              <option value="Moov Money">Moov Money</option>
+              <option value="Wave">Wave</option>
+              <option value="Airtel Money">Airtel Money</option>
+              <option value="M-Pesa">M-Pesa</option>
+              <option value="Autre MoMo">Autre opérateur MoMo</option>
+            </select>
+            <input type="tel" id="momo-phone" placeholder="Numéro MoMo (ex: +229 01 90 00 00 00)" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
+          </div>
+
+          <!-- Champs Europe (Banque réelle) -->
+          <div id="bank-fields" class="hidden space-y-3">
+            <input type="text" id="bank-iban" placeholder="IBAN (ex: FR76 3000 6000 0112 3456 7890 189)" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
+            <input type="text" id="bank-bic" placeholder="Code BIC / SWIFT (ex: BNPAFRPPXXX)" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
+          </div>
+
+          <input type="number" id="payout-amount" required min="1" step="any" placeholder="Montant à retirer / virer" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
+
+          <button type="submit" id="payout-submit-btn" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-2.5 rounded-lg text-sm transition">
+            Valider la demande
+          </button>
+        </form>
+        <p id="payout-msg" class="text-xs mt-2 hidden"></p>
+      </div>
+    </div>
+
+    <!-- Historique des opérations -->
+    <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700">
+      <h3 class="text-lg font-semibold mb-4">Historique des opérations</h3>
+      <div id="transactions-list" class="space-y-3 max-h-80 overflow-y-auto">
+        <p class="text-sm text-slate-400">Aucune opération récente.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ESPACE ADMINISTRATEUR (VISIBLE UNIQUEMENT POUR role === "admin") -->
+  <div id="admin-section" class="hidden max-w-5xl mx-auto px-4 pb-12 md:px-8">
+    <div class="bg-slate-800/90 p-6 rounded-2xl border border-amber-500/40 shadow-xl">
+      <div class="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-slate-700">
+        <div>
+          <span class="text-xs uppercase tracking-wider bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded-full font-semibold">Administration</span>
+          <h2 class="text-xl font-bold text-white mt-2">Gestion des retraits MoMo & virements bancaires</h2>
+          <p class="text-xs text-slate-400">Validez après paiement réel ou rejetez pour recréditer automatiquement le client.</p>
+        </div>
+        <div id="admin-feedback" class="text-xs font-medium hidden"></div>
+      </div>
+
+      <!-- Créditer un client par e-mail -->
+      <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700 mb-6">
+        <h3 class="text-sm font-semibold text-amber-300 mb-3">Créditer le compte d'un client</h3>
+        <form id="admin-credit-form" class="grid sm:grid-cols-3 gap-3">
+          <input type="email" id="admin-client-email" required placeholder="E-mail du client" class="p-2.5 rounded-lg bg-slate-800 border border-slate-600 text-sm">
+          <input type="number" id="admin-credit-amount" required min="1" step="any" placeholder="Montant à ajouter" class="p-2.5 rounded-lg bg-slate-800 border border-slate-600 text-sm">
+          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold py-2.5 px-4 rounded-lg text-sm transition">
+            Créditer le compte
+          </button>
+        </form>
+      </div>
+
+      <!-- Liste des demandes de retrait / virement -->
+      <div id="admin-payouts-list" class="space-y-3">
+        <p class="text-sm text-slate-400">Chargement des demandes...</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
