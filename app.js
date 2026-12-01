@@ -141,11 +141,13 @@ let isRegisterMode = false;
 let currentUserData = null;
 let unsubscribeUser = null;
 let unsubscribeTx = null;
+let unsubscribeAdminUsers = null;
 let unsubscribeAdminPayouts = null;
 
 const authSection = document.getElementById("auth-section");
 const dashboardSection = document.getElementById("dashboard-section");
 const adminSection = document.getElementById("admin-section");
+const adminUsersList = document.getElementById("admin-users-list");
 const adminPayoutsList = document.getElementById("admin-payouts-list");
 const adminFeedback = document.getElementById("admin-feedback");
 const authForm = document.getElementById("auth-form");
@@ -227,6 +229,17 @@ authForm.addEventListener("submit", async (e) => {
 
 document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
 
+function stopAdminListeners() {
+  if (unsubscribeAdminUsers) {
+    unsubscribeAdminUsers();
+    unsubscribeAdminUsers = null;
+  }
+  if (unsubscribeAdminPayouts) {
+    unsubscribeAdminPayouts();
+    unsubscribeAdminPayouts = null;
+  }
+}
+
 onAuthStateChanged(auth, (user) => {
   if (unsubscribeUser) {
     unsubscribeUser();
@@ -236,10 +249,7 @@ onAuthStateChanged(auth, (user) => {
     unsubscribeTx();
     unsubscribeTx = null;
   }
-  if (unsubscribeAdminPayouts) {
-    unsubscribeAdminPayouts();
-    unsubscribeAdminPayouts = null;
-  }
+  stopAdminListeners();
 
   if (user) {
     authSection.classList.add("hidden");
@@ -289,11 +299,11 @@ function toggleAdminPanel(userData) {
   const isAdmin = userData && userData.role === "admin";
   adminSection.classList.toggle("hidden", !isAdmin);
 
-  if (isAdmin && !unsubscribeAdminPayouts) {
+  if (isAdmin && !unsubscribeAdminUsers && !unsubscribeAdminPayouts) {
+    loadAdminUsers();
     loadAdminPayouts();
-  } else if (!isAdmin && unsubscribeAdminPayouts) {
-    unsubscribeAdminPayouts();
-    unsubscribeAdminPayouts = null;
+  } else if (!isAdmin) {
+    stopAdminListeners();
   }
 }
 
@@ -426,6 +436,136 @@ document.getElementById("payout-form").addEventListener("submit", async (e) => {
   }
 });
 
+// Fonction partagée pour créditer un compte client par son UID
+async function creditUserById(targetUserId, amount) {
+  if (isNaN(amount) || amount <= 0) throw new Error("Montant invalide.");
+
+  let creditedFullname = "";
+  let creditedCurrency = "";
+
+  await runTransaction(db, async (transaction) => {
+    const userRef = doc(db, "users", targetUserId);
+    const userSnap = await transaction.get(userRef);
+    if (!userSnap.exists()) throw new Error("Compte client introuvable.");
+
+    const targetData = userSnap.data();
+    creditedFullname = targetData.fullname || targetData.email || targetUserId;
+    creditedCurrency = targetData.currency || "";
+    const currentBal = Number(targetData.balance || 0);
+
+    transaction.update(userRef, { balance: currentBal + amount });
+
+    const txRef = doc(collection(db, "transactions"));
+    transaction.set(txRef, {
+      userId: targetUserId,
+      type: "credit",
+      amount,
+      currency: creditedCurrency,
+      label: "Crédit effectué par l'administration",
+      status: "validé",
+      createdAt: serverTimestamp()
+    });
+  });
+
+  return { fullname: creditedFullname, currency: creditedCurrency };
+}
+
+// ADMIN : Liste en temps réel des comptes clients
+function loadAdminUsers() {
+  const q = query(collection(db, "users"), limit(100));
+
+  unsubscribeAdminUsers = onSnapshot(q, (snapshot) => {
+    if (snapshot.empty) {
+      adminUsersList.innerHTML = `<p class="text-sm text-slate-400">Aucun compte client trouvé.</p>`;
+      return;
+    }
+
+    adminUsersList.innerHTML = "";
+    snapshot.forEach((docSnap) => {
+      const u = docSnap.data();
+      const uid = docSnap.id;
+
+      adminUsersList.innerHTML += `
+        <div class="p-4 bg-slate-900/70 rounded-xl border border-slate-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-white text-sm">${u.fullname || "Sans nom"}</span>
+              <span class="text-xs text-slate-400">(${u.email || "-"})</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-emerald-300 border border-slate-700">
+                ${u.accountNumber || uid}
+              </span>
+              ${u.role === "admin" ? `<span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">admin</span>` : ""}
+            </div>
+            <p class="text-xs text-slate-400 mt-1">
+              ${u.country || "-"} (${u.region || "-"}) • Solde actuel :
+              <strong class="text-emerald-400 text-sm">${Number(u.balance || 0).toLocaleString("fr-FR")} ${u.currency || ""}</strong>
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <input
+              type="number"
+              min="1"
+              step="any"
+              placeholder="Montant"
+              id="quick-credit-amount-${uid}"
+              class="w-32 p-2 rounded-lg bg-slate-800 border border-slate-600 text-sm"
+            >
+            <button
+              type="button"
+              data-uid="${uid}"
+              class="quick-credit-btn px-3 py-2 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-slate-900 transition"
+            >
+              Créditer
+            </button>
+          </div>
+        </div>
+      `;
+    });
+  });
+}
+
+// ADMIN : Crédit rapide depuis la liste des clients
+adminUsersList.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".quick-credit-btn");
+  if (!btn) return;
+
+  const uid = btn.dataset.uid;
+  const input = document.getElementById(`quick-credit-amount-${uid}`);
+  const amount = parseFloat(input?.value);
+
+  try {
+    const res = await creditUserById(uid, amount);
+    input.value = "";
+    showAdminFeedback(`Compte de ${res.fullname} crédité de ${amount.toLocaleString("fr-FR")} ${res.currency}.`);
+  } catch (err) {
+    showAdminFeedback(err.message, true);
+  }
+});
+
+// ADMIN : Créditer manuellement un client par e-mail
+document.getElementById("admin-credit-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const clientEmail = document.getElementById("admin-client-email").value.trim().toLowerCase();
+  const amount = parseFloat(document.getElementById("admin-credit-amount").value);
+
+  try {
+    if (isNaN(amount) || amount <= 0) throw new Error("Montant invalide.");
+
+    const q = query(collection(db, "users"), where("email", "==", clientEmail), limit(1));
+    const snap = await getDocs(q);
+    if (snap.empty) throw new Error("Aucun client trouvé avec cet e-mail.");
+
+    const targetDoc = snap.docs[0];
+    const res = await creditUserById(targetDoc.id, amount);
+
+    showAdminFeedback(`Compte de ${res.fullname} crédité de ${amount.toLocaleString("fr-FR")} ${res.currency}.`);
+    document.getElementById("admin-credit-form").reset();
+  } catch (err) {
+    showAdminFeedback(err.message, true);
+  }
+});
+
 // ADMIN : Chargement des demandes de retrait / virement
 function loadAdminPayouts() {
   const q = query(
@@ -553,47 +693,6 @@ adminPayoutsList.addEventListener("click", async (e) => {
         ? "Demande marquée comme payée."
         : "Demande rejetée et solde remboursé au client."
     );
-  } catch (err) {
-    showAdminFeedback(err.message, true);
-  }
-});
-
-// ADMIN : Créditer manuellement un client par e-mail
-document.getElementById("admin-credit-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const clientEmail = document.getElementById("admin-client-email").value.trim().toLowerCase();
-  const amount = parseFloat(document.getElementById("admin-credit-amount").value);
-
-  try {
-    if (isNaN(amount) || amount <= 0) throw new Error("Montant invalide.");
-
-    const q = query(collection(db, "users"), where("email", "==", clientEmail), limit(1));
-    const snap = await getDocs(q);
-    if (snap.empty) throw new Error("Aucun client trouvé avec cet e-mail.");
-
-    const targetDoc = snap.docs[0];
-    const targetData = targetDoc.data();
-
-    await runTransaction(db, async (transaction) => {
-      const userRef = doc(db, "users", targetDoc.id);
-      const userSnap = await transaction.get(userRef);
-      const currentBal = Number(userSnap.data().balance || 0);
-      transaction.update(userRef, { balance: currentBal + amount });
-
-      const txRef = doc(collection(db, "transactions"));
-      transaction.set(txRef, {
-        userId: targetDoc.id,
-        type: "credit",
-        amount,
-        currency: targetData.currency || "",
-        label: "Crédit effectué par l'administration",
-        status: "validé",
-        createdAt: serverTimestamp()
-      });
-    });
-
-    showAdminFeedback(`Compte de ${targetData.fullname} crédité de ${amount.toLocaleString("fr-FR")} ${targetData.currency || ""}.`);
-    document.getElementById("admin-credit-form").reset();
   } catch (err) {
     showAdminFeedback(err.message, true);
   }
